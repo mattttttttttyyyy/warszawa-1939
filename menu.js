@@ -6,10 +6,12 @@
  const graj=(m,w)=>{ try{ window.gra?.SendMessage('Strona39',m,w); }catch(e){ console.warn('menu '+e); } };
  // ---- ladowanie
  M.postep=(p,t)=>{ p=Math.max(M.p||0,Math.min(1,p)); M.p=p; $('pasek').firstElementChild.style.transform=`scaleX(${p})`; $('proc').textContent=Math.round(100*p)+'%'; if(t) $('opis').textContent=t; };
- M.blad=t=>{ $('lad').hidden=true; $('uwaga').textContent=t; };
+ M.blad=t=>{ $('lad').hidden=true; $('uwaga').textContent=t; $('uwagaD').hidden=false; };
+ // silnik stanal: zamiast angielskiego okna komunikat w menu i dziennik do wyslania. true = blad obsluzony
+ M.awaria=m=>{ if(/pointer ?lock|exited the lock/i.test(m)) return true; if(M.padla) return true; M.padla=true; console.error('AWARIA',m); M.gotowa=false; for(const i of ['jedz','odnowa']) $(i).hidden=true; if(!M.otwarte){ M.otwarte=true; zeruj(); st.classList.remove('koniec','zywe'); hud.classList.remove('jest'); $('dotyk').hidden=$('plan').hidden=true; if(document.pointerLockElement) document.exitPointerLock(); } M.blad('Gra się zatrzymała. Odśwież stronę, żeby zagrać od nowa.'); return true; };
  M.wejscie=()=>{ if(!window.gra) return setTimeout(M.wejscie,50); M.gotowa=true; M.postep(1); performance.mark('miasto-gotowe'); console.log('MIASTO gotowe do jazdy po '+(performance.now()/1000).toFixed(1)+' s'); $('lad').hidden=true; $('jedz').hidden=false; ust(); if(auto) return jazda(); st.classList.add('zywe'); if(!document.activeElement||document.activeElement===document.body) $('jedz').focus({focusVisible:false}); };
  // ---- menu i pauza
- const karta=n=>{ for(const b of st.querySelectorAll('nav [data-k]')) b.setAttribute('aria-expanded',b.dataset.k===n); for(const k of st.querySelectorAll('.karta')) k.hidden=k.id!=='k_'+n; };
+ const karta=n=>{ for(const b of st.querySelectorAll('nav [data-k]')) b.setAttribute('aria-expanded',b.dataset.k===n); for(const k of st.querySelectorAll('.karta')) k.hidden=k.id!=='k_'+n; if(n&&innerHeight<700) $('k_'+n)?.scrollIntoView({block:'nearest',behavior:'smooth'}); };
  function jazda(){ if(!M.gotowa) return; M.otwarte=false; M.bylaJazda=true; st.classList.add('koniec'); hud.classList.add('jest'); $('dotyk').hidden=!palce; graj('Pauza',0); window.miastoDzwiek?.ktx()?.resume?.().catch(()=>{}); $('gra').focus(); $('jedz').textContent='Wróć do jazdy'; $('odnowa').hidden=false; }
  function pauza(){ if(M.otwarte||!M.bylaJazda) return; M.otwarte=true; zeruj(); st.classList.remove('koniec'); hud.classList.remove('jest'); $('dotyk').hidden=true; $('plan').hidden=true; graj('Pauza',1); if(document.pointerLockElement) document.exitPointerLock(); $('jedz').focus({focusVisible:false}); }
  M.jazda=jazda; M.pauza=pauza;
@@ -24,9 +26,13 @@
  for(const z of ['keydown','keyup','keypress']) addEventListener(z,e=>{ if(M.otwarte&&z!=='keyup') e.stopImmediatePropagation(); },true);
  document.addEventListener('visibilitychange',()=>{ if(document.hidden&&!auto) pauza(); });
  // ---- ustawienia
- const gl=$('glos'), os=$('ostrosc'), pl=$('plynnosc'); pl.value=pam('plynnosc','60'); const tempo=()=>{ if(window.rowno) rowno.min=pl.value==='30'&&!auto?31:11; }; tempo(); pl.onchange=()=>{ zap('plynnosc',pl.value); tempo(); }; if(!window.rowno) pl.closest('.wiersz').hidden=true; gl.value=pam('glos',90); os.value=pam('ostrosc','1'); const dpr=()=>+q.get('skala')||(os.value==='max'?Math.min(devicePixelRatio||1,Math.sqrt(3.7e6/(innerWidth*innerHeight))):+os.value);
+ const gl=$('glos'), os=$('ostrosc'), pl=$('plynnosc'); pl.value=pam('plynnosc',matchMedia('(pointer:coarse)').matches?'30':'60'); const tempo=()=>{ if(window.rowno) rowno.min=pl.value==='30'&&!auto?31:11; }; tempo(); pl.onchange=()=>{ zap('plynnosc',pl.value); tempo(); }; if(!window.rowno) pl.closest('.wiersz').hidden=true; gl.value=pam('glos',90); os.value=pam('ostrosc',matchMedia('(pointer:coarse)').matches?'0.75':'1'); const dpr=()=>+q.get('skala')||(os.value==='max'?Math.min(devicePixelRatio||1,Math.sqrt(3.7e6/(innerWidth*innerHeight))):+os.value);
  M.dpr=dpr; function ust(){ graj('Glosnosc',+gl.value/100); if(window.gra) window.gra.Module.devicePixelRatio=dpr(); } gl.oninput=()=>{ zap('glos',+gl.value); graj('Glosnosc',+gl.value/100); }; os.onchange=()=>{ zap('ostrosc',os.value); ust(); }; addEventListener('resize',()=>{ if(window.gra) window.gra.Module.devicePixelRatio=dpr(); });
  $('pelny').onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{}); }; document.addEventListener('fullscreenchange',()=>{ $('pelny').textContent=document.fullscreenElement?'Wyłącz pełny ekran':'Włącz pełny ekran'; if(!document.fullscreenElement&&!M.otwarte) pauza(); }); if(!document.documentElement.requestFullscreen) $('pelny').hidden=true;
+ // ---- okienko pomiaru: skad sie bierze wolna klatka na danym urzadzeniu
+ const pu=$('pomiarU'), li=$('licznik'); pu.value=String(pam('pomiar','0')); pu.onchange=()=>zap('pomiar',pu.value); if(!window.rowno) pu.closest('.wiersz').hidden=true;
+ setInterval(()=>{ li.hidden=pu.value!=='1'||M.otwarte||!window.rowno; if(li.hidden) return; const m=window.DZIENNIK?.zmierz(3000), c=$('gra'); if(!m) return;
+  li.textContent=`${m.kl} kl/s, najdłuższa ${m.naj} ms\nprocesor ${m.cpu} ms, karta ${m.karta} ms\nobraz ${c.width}x${c.height}, paczki ${m.paczki}, z urządzenia ${window.CALOSC?.zUrzadzenia||0}`; },1000); 
  // ---- mapka: obraz narysowany z naszego modelu (eksport/mapka/mapka.py), kierunek jazdy zawsze u gory
  const X={x:0,z:0,kat:0,v:0}; let ob,dane,kt=null,ostU=0,ostN='',nrU=0; const cm=$('mapka').querySelector('canvas'), cp=$('plan').querySelector('canvas'), g=cm.getContext('2d');
  fetch('mapka.json').then(r=>r.json()).then(async d=>{ const o=new Image(); o.src='mapka.webp'; await o.decode(); ob=o; dane=d; }).catch(e=>console.warn('mapka '+e));

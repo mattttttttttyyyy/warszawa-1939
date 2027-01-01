@@ -1,0 +1,28 @@
+// Dziennik do wyslania z telefonu: urzadzenie, bledy, komunikaty, co 5 s pomiar klatek. Zostaje tylko na urzadzeniu (localStorage), takze po naglym zamknieciu karty. Wysyla go gracz przyciskiem.
+// Dolaczyc w <head> jako pierwszy skrypt
+(()=>{
+ const W=window, K='w39_dziennik', MAKS=900, t0=performance.now(), L=[], D=W.DZIENNIK={}; let poprz='', zm=true, koniec=false;
+ const ls=(k,v)=>{ try{ return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v); }catch{ return null; } };
+ poprz=ls(K)||''; if(poprz&&!/\nKONIEC [^\n]*$/.test(poprz)) poprz+='\nURWANE: poprzednia gra nie zamknela sie normalnie (karta ubita przez system albo zawieszona)';
+ const tekst=x=>{ if(x instanceof Error) return x.name+': '+x.message+(x.stack?' | '+x.stack.split('\n').slice(0,6).join(' < '):''); if(typeof x==='object'&&x) try{ return JSON.stringify(x); }catch{} return String(x); };
+ const pisz=D.pisz=(typ,...a)=>{ const s=a.map(tekst).join(' ').replace(/\s*\n\s*/g,' / ').slice(0,900); if(!s||/memorysetup-/.test(s)) return; const o=L[L.length-1]; if(o&&o.s===s&&o.typ===typ){ o.n++; zm=true; return; } L.push({t:((performance.now()-t0)/1000).toFixed(1),typ,s,n:1}); if(L.length>MAKS) L.splice(60,100,{t:'',typ:'...',s:'starsze wiersze pominiete',n:1}); zm=true; };
+ const calosc=()=>`WARSZAWA 1939, dziennik\n${D.opis||''}\n`+L.map(o=>`${o.t} ${o.typ} ${o.s}${o.n>1?` (x${o.n})`:''}`).join('\n');
+ const zapisz=D.zapisz=()=>{ if(!zm) return; zm=false; let s=calosc(); if(s.length>350000) s=s.slice(0,20000)+'\n...\n'+s.slice(-320000); ls(K,s); };
+ for(const p of ['log','info','warn','error']){ const o=console[p].bind(console); console[p]=(...a)=>{ try{ pisz(p==='error'?'BLAD':p==='warn'?'uwaga':'-',...a); if(p==='error') zapisz(); }catch{} o(...a); }; }
+ addEventListener('error',e=>{ pisz('BLAD',e.message||('nie wczytano '+(e.target?.src||e.target?.href||'')),e.error||''); zapisz(); },true); addEventListener('unhandledrejection',e=>{ pisz('BLAD','odrzucone',e.reason); zapisz(); });
+ // ---- urzadzenie i karta
+ const S=screen; D.opis=`data ${new Date().toISOString()}\nprzegladarka ${navigator.userAgent}\nekran ${S.width}x${S.height} x${devicePixelRatio}, okno ${innerWidth}x${innerHeight}, rdzenie ${navigator.hardwareConcurrency||'?'}, pamiec ${navigator.deviceMemory||'?'} GB, dotyk ${navigator.maxTouchPoints}\n`;
+ const A=W.GPUAdapter?.prototype, Q=A?.requestDevice; if(Q) A.requestDevice=async function(o){ try{ const i=this.info||{}; D.opis+=`karta ${i.vendor||''} ${i.architecture||''} ${i.device||''} ${i.description||''}\ncechy ${[...this.features].join(' ')}\nbufor do ${this.limits.maxBufferSize}, tekstura do ${this.limits.maxTextureDimension2D}\n`; }catch{}
+  const d=await Q.call(this,o); d.addEventListener?.('uncapturederror',e=>{ pisz('KARTA',e.error?.constructor?.name,e.error?.message); zapisz(); }); d.lost?.then(i=>{ pisz('KARTA UTRACONA',i.reason,i.message); zapisz(); }); pisz('karta','gotowa'); return d; };
+ // ---- co sie dzialo
+ const okno=()=>pisz('okno',`${innerWidth}x${innerHeight} obrot ${S.orientation?.angle??W.orientation??'?'}`); addEventListener('resize',okno);
+ document.addEventListener('visibilitychange',()=>{ pisz('okno',document.hidden?'schowane':'widoczne'); zapisz(); }); document.addEventListener('change',e=>{ if(e.target?.id) pisz('ustawienie',e.target.id,e.target.value); },true); document.addEventListener('click',e=>{ const b=e.target?.closest?.('button'); if(b) pisz('przycisk',b.id||b.dataset.k); },true);
+ addEventListener('pagehide',()=>{ koniec=true; zm=true; zapisz(); ls(K,(ls(K)||'')+'\nKONIEC '+((performance.now()-t0)/1000).toFixed(0)+' s'); }); addEventListener('pageshow',e=>{ if(e.persisted){ koniec=false; zm=true; } });
+ setInterval(()=>{ if(koniec) return; const m=D.pomiar=zmierz(5000); if(m&&!W.MENU?.otwarte){ const s=W.miastoStan, c=document.getElementById('gra'), h=performance.memory; pisz('jazda',`${m.kl} kl/s, najdluzsza ${m.naj} ms, procesor ${m.cpu} ms, karta ${m.karta} ms, obraz ${c?.width}x${c?.height}, paczki ${m.paczki}, z urzadzenia ${W.CALOSC?.zUrzadzenia||0}${s?`, miejsce ${s[0]?.toFixed?.(0)} ${s[1]?.toFixed?.(0)}`:''}${h?`, sterta js ${Math.round(h.usedJSHeapSize/1048576)} MB`:''}`); } zapisz(); },5000);
+ const zmierz=D.zmierz=ms=>{ const t=performance.now(), p=(W.rowno?.p||[]).filter(x=>x[0]>t-ms); if(p.length<2) return null; const sr=i=>Math.round(p.reduce((a,x)=>a+x[i],0)/p.length); let naj=0; for(let i=1;i<p.length;i++) naj=Math.max(naj,p[i][0]-p[i-1][0]); return {kl:Math.round((p.length-1)*1000/(p[p.length-1][0]-p[0][0])),naj:Math.round(naj),cpu:sr(1),karta:sr(2),paczki:performance.getEntriesByType('resource').filter(x=>x.startTime>t-ms&&/m39p/.test(x.name)).length}; }; performance.setResourceTimingBufferSize?.(4000);
+ // ---- wysylka: arkusz udostepniania na telefonie, na komputerze zwykle pobranie pliku
+ D.tresc=()=>{ zm=true; zapisz(); return calosc()+(poprz?'\n\n===== POPRZEDNIA GRA =====\n'+poprz:'')+'\n'; };
+ D.wyslij=async()=>{ const n='warszawa1939_dziennik_'+new Date().toISOString().slice(0,16).replace(/[-:]/g,'').replace('T','_')+'.txt', f=new File([D.tresc()],n,{type:'text/plain'}); if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]})) try{ await navigator.share({files:[f],title:n}); return; }catch(e){ if(e.name==='AbortError') return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(f); a.download=n; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000); };
+ addEventListener('DOMContentLoaded',()=>{ for(const b of document.querySelectorAll('.dziennik')) b.onclick=D.wyslij; });
+})();

@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0b12">
 <title>Warszawa 1939</title>
 <meta name="description" content="Przejażdżka autem po centrum Warszawy w czerwcu 1939 roku. Gra w przeglądarce.">
-<link rel="preload" as="image" href="menu.jpg"><link rel="stylesheet" href="menu.css">
+<link rel="preload" as="image" href="menu.jpg"><link rel="stylesheet" href="menu.css"><script src="dziennik.js"></script><script src="calosc.js"></script><script src="liscie.js"></script>
 </head>
 <body>
 <script>if(location.search.includes('pomiar')) document.write('<script src="pomiar_startu.js"><\/script>');</script>
@@ -13,16 +13,19 @@
 <canvas id="gra" tabindex="-1"></canvas>
 <div id="hud"><div id="mapka" role="button" aria-label="Plan miasta"><canvas></canvas><span id="ulica"></span></div></div>
 <div id="dotyk" hidden><div class="kolo" id="galka"><i></i></div><div class="kolo" id="gaz">gaz</div><div class="kolo" id="ham">hamuj</div><div class="kolo maly" id="powrD">wróć</div><div class="kolo maly" id="klakD">klakson</div><div class="kolo maly" id="widokD">widok</div><div class="kolo maly" id="pauzaD">menu</div></div>
+<pre id="licznik" hidden></pre>
 <div id="plan" hidden><canvas></canvas></div>
 <main id="start"><div id="tlo"></div><div id="kol">
  <header><h1><img src="tytul.webp" width="920" height="250" alt="Warszawa 1939"></h1><p>Czerwcowy wieczór, chwilę po deszczu</p></header>
  <p id="uwaga" role="alert"></p>
+ <button id="uwagaD" class="zwykly dziennik" hidden>Wyślij dziennik</button>
  <nav>
   <div id="lad"><p><span id="opis">Pobieranie miasta</span><span id="proc">0%</span></p><div id="pasek"><i></i></div></div>
   <button id="jedz" hidden>Jedź</button>
   <button id="odnowa" hidden>Zacznij od dworca</button>
   <button data-k="ster" aria-expanded="false">Sterowanie</button>
   <button data-k="ust" aria-expanded="false">Ustawienia</button>
+  <button data-k="cale" id="caleGuzik" aria-expanded="false" hidden>Pobierz całe miasto</button>
   <button data-k="ogrze" aria-expanded="false">O grze</button>
  </nav>
  <section class="karta" id="k_ster" hidden>
@@ -32,8 +35,16 @@
  <section class="karta" id="k_ust" hidden>
   <label class="wiersz"><span>Głośność</span><input id="glos" type="range" min="0" max="100" step="5"></label>
   <label class="wiersz"><span>Ostrość obrazu</span><select id="ostrosc"><option value="0.75">Niższa, płynniej</option><option value="1">Zwykła</option><option value="max">Najwyższa, dla mocnych komputerów</option></select></label>
-  <label class="wiersz"><span>Płynność</span><select id="plynnosc"><option value="60">Do 60 klatek</option><option value="30">Równe 30, chłodniejszy komputer</option></select></label>
+  <label class="wiersz"><span>Płynność</span><select id="plynnosc"><option value="60">Do 60 klatek</option><option value="30">Równe 30, mniej się grzeje</option></select></label>
+  <label class="wiersz"><span>Pomiar</span><select id="pomiarU"><option value="0">Ukryty</option><option value="1">Pokaż w czasie jazdy</option></select></label>
+  <div class="wiersz"><span>Dziennik</span><button class="zwykly dziennik">Wyślij albo zapisz</button></div>
   <div class="wiersz"><span>Ekran</span><button id="pelny" class="zwykly">Włącz pełny ekran</button></div>
+ </section>
+ <section class="karta" id="k_cale" hidden>
+  <p>Zwykle miasto dociąga się kawałkami w czasie jazdy. Możesz pobrać całość od razu. Jazda nie zależy wtedy od łącza, a następnym razem gra wczyta się szybciej.</p>
+  <div id="calePasek" hidden><i></i></div>
+  <p id="caleStan" aria-live="polite"></p>
+  <button id="caleStart" class="zwykly">Pobierz</button> <button id="caleUsun" class="zwykly" hidden>Usuń z urządzenia</button>
  </section>
  <section class="karta" id="k_ogrze" hidden>
   <p>Centrum Warszawy na początku czerwca 1939: Marszałkowska, Aleje Jerozolimskie, nowy Dworzec Główny przed ukończeniem, Nowy Świat i okolice Prudentialu.</p>
@@ -47,7 +58,7 @@
  const a=navigator.gpu&&await navigator.gpu.requestAdapter({powerPreference:'high-performance'}).catch(()=>null);
  if(!a) return blad('Ta gra potrzebuje przeglądarki z WebGPU. Otwórz ją w aktualnej wersji Chrome, Edge albo Safari na komputerze.');
  if(!a.features.has('texture-compression-bc')) return blad('To urządzenie nie udźwignie całego miasta. Otwórz grę na komputerze.');
- const c={dataUrl:"Build/web.data",frameworkUrl:"Build/web.framework.js",codeUrl:"Build/web.wasm",streamingAssetsUrl:"StreamingAssets",companyName:"DefaultCompany",productName:"Warszawa 1939",productVersion:"0.1.0",devicePixelRatio:MENU.dpr(),errorHandler:m=>/pointer ?lock|exited the lock/i.test(m),showBanner:(m,t)=>{ console.log(t+': '+m); if(t==='error') blad(m); }};
+ const c={dataUrl:"Build/web.data",frameworkUrl:"Build/web.framework.js",codeUrl:"Build/web.wasm",streamingAssetsUrl:"StreamingAssets",companyName:"DefaultCompany",productName:"Warszawa 1939",productVersion:"0.1.0",devicePixelRatio:MENU.dpr(),errorHandler:m=>MENU.awaria(m),showBanner:(m,t)=>{ console.log(t+': '+m); if(t==='error') blad(m); }};
  // pasek: 0-60 % pobieranie, 60-100 % to, co zglasza gra (MiastoPaczki). "Jedz" pojawia sie dopiero po miastoGotowe
  window.miastoPostep=(p,t)=>MENU.postep(.6+.4*p,t); window.miastoGotowe=()=>MENU.wejscie();
  let ileGotowych=1; const wejdz=window.miastoGotowe; window.miastoGotowe=()=>{ if(--ileGotowych===0) wejdz(); };
