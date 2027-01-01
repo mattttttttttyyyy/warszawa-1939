@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0b12">
+<title>Warszawa 1939</title>
+<meta name="description" content="Przejażdżka autem po centrum Warszawy w czerwcu 1939 roku. Gra w przeglądarce.">
+<link rel="preload" as="image" href="menu.jpg"><link rel="stylesheet" href="menu.css">
+</head>
+<body>
+<script>if(location.search.includes('pomiar')) document.write('<script src="pomiar_startu.js"><\/script>');</script>
+<!--etap3--><script>if(/[?&](pomiar|przyczyny)/.test(location.search)) document.write('<script src="przyczyny.js"><\/script>'); document.write('<script src="potoki.js"><\/script>');</script><!--/etap3-->
+<!--czesci--><script src="Build/cz/czesci.12b825e22ce1.js"></script><!--/czesci-->
+<canvas id="gra" tabindex="-1"></canvas>
+<div id="hud"><div id="mapka" role="button" aria-label="Plan miasta"><canvas></canvas><span id="ulica"></span></div></div>
+<div id="dotyk" hidden><div class="kolo" id="galka"><i></i></div><div class="kolo" id="gaz">gaz</div><div class="kolo" id="ham">hamuj</div><div class="kolo maly" id="powrD">wróć</div><div class="kolo maly" id="klakD">klakson</div><div class="kolo maly" id="widokD">widok</div><div class="kolo maly" id="pauzaD">menu</div></div>
+<div id="plan" hidden><canvas></canvas></div>
+<main id="start"><div id="tlo"></div><div id="kol">
+ <header><h1><img src="tytul.webp" width="920" height="250" alt="Warszawa 1939"></h1><p>Czerwcowy wieczór, chwilę po deszczu</p></header>
+ <p id="uwaga" role="alert"></p>
+ <nav>
+  <div id="lad"><p><span id="opis">Pobieranie miasta</span><span id="proc">0%</span></p><div id="pasek"><i></i></div></div>
+  <button id="jedz" hidden>Jedź</button>
+  <button id="odnowa" hidden>Zacznij od dworca</button>
+  <button data-k="ster" aria-expanded="false">Sterowanie</button>
+  <button data-k="ust" aria-expanded="false">Ustawienia</button>
+  <button data-k="ogrze" aria-expanded="false">O grze</button>
+ </nav>
+ <section class="karta" id="k_ster" hidden>
+  <dl data-dla="klawisze"><dt>W S</dt><dd>gaz i hamulec, potem wsteczny</dd><dt>A D</dt><dd>kierownica, działają też strzałki</dd><dt>Spacja</dt><dd>hamulec ręczny</dd><dt>Mysz</dt><dd>rozglądanie się</dd><dt>C</dt><dd>widok: bliżej, dalej, zza kierownicy</dd><dt>H</dt><dd>klakson</dd><dt>R</dt><dd>powrót na jezdnię</dd><dt>Tab</dt><dd>plan miasta</dd><dt>Esc</dt><dd>menu</dd></dl>
+  <dl data-dla="palce" hidden><dt>Lewy kciuk</dt><dd>gałka, skręcanie w lewo i w prawo</dd><dt>Prawy kciuk</dt><dd>gaz i hamulec, przytrzymany hamulec cofa</dd><dt>Przeciąganie</dt><dd>rozglądanie się</dd><dt>Mapka</dt><dd>dotknij, żeby zobaczyć cały plan</dd></dl>
+ </section>
+ <section class="karta" id="k_ust" hidden>
+  <label class="wiersz"><span>Głośność</span><input id="glos" type="range" min="0" max="100" step="5"></label>
+  <label class="wiersz"><span>Ostrość obrazu</span><select id="ostrosc"><option value="0.75">Niższa, płynniej</option><option value="1">Zwykła</option><option value="max">Najwyższa, dla mocnych komputerów</option></select></label>
+  <label class="wiersz"><span>Płynność</span><select id="plynnosc"><option value="60">Do 60 klatek</option><option value="30">Równe 30, chłodniejszy komputer</option></select></label>
+  <div class="wiersz"><span>Ekran</span><button id="pelny" class="zwykly">Włącz pełny ekran</button></div>
+ </section>
+ <section class="karta" id="k_ogrze" hidden>
+  <p>Centrum Warszawy na początku czerwca 1939: Marszałkowska, Aleje Jerozolimskie, nowy Dworzec Główny przed ukończeniem, Nowy Świat i okolice Prudentialu.</p>
+  <p>Ulice i domy odtworzyliśmy ze zdjęć i planów z epoki. Domy, których zdjęć nie udało się znaleźć, powstały w stylu sąsiednich kamienic.</p>
+ </section>
+</div></main>
+<script src="rowno.js"></script><script src="menu.js"></script>
+<script>
+(async()=>{
+ const g=document.getElementById('gra'),q=new URLSearchParams(location.search),blad=MENU.blad;
+ const a=navigator.gpu&&await navigator.gpu.requestAdapter({powerPreference:'high-performance'}).catch(()=>null);
+ if(!a) return blad('Ta gra potrzebuje przeglądarki z WebGPU. Otwórz ją w aktualnej wersji Chrome, Edge albo Safari na komputerze.');
+ if(!a.features.has('texture-compression-bc')) return blad('To urządzenie nie udźwignie całego miasta. Otwórz grę na komputerze.');
+ const c={dataUrl:"Build/web.data",frameworkUrl:"Build/web.framework.js",codeUrl:"Build/web.wasm",streamingAssetsUrl:"StreamingAssets",companyName:"DefaultCompany",productName:"Warszawa 1939",productVersion:"0.1.0",devicePixelRatio:MENU.dpr(),errorHandler:m=>/pointer ?lock|exited the lock/i.test(m),showBanner:(m,t)=>{ console.log(t+': '+m); if(t==='error') blad(m); }};
+ // pasek: 0-60 % pobieranie, 60-100 % to, co zglasza gra (MiastoPaczki). "Jedz" pojawia sie dopiero po miastoGotowe
+ window.miastoPostep=(p,t)=>MENU.postep(.6+.4*p,t); window.miastoGotowe=()=>MENU.wejscie();
+ let ileGotowych=1; const wejdz=window.miastoGotowe; window.miastoGotowe=()=>{ if(--ileGotowych===0) wejdz(); };
+ const l=document.createElement('script'); l.src="Build/web.loader.js"; l.onerror=()=>blad('Nie udało się pobrać gry. Odśwież stronę i spróbuj jeszcze raz.');
+ l.onload=()=>(window.MIASTO_CZESCI?MIASTO_CZESCI.start:createUnityInstance)(g,c,p=>MENU.postep(.6*p,p>=.9?'Zapalanie latarni':'')).then(x=>{ window.gra=x; }).catch(e=>blad(String(e)));
+ document.body.appendChild(l);
+})();
+</script>
+</body>
+</html>
